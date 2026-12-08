@@ -7,7 +7,7 @@ import { P, pointInPoly, polyCentroid, bbox, floorGeometry, wallGeometry, wallMa
 import { proceduralTexture } from './textures.js';
 import { WeatherFX, CONDITIONS } from './weather.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.1.1';
 const TOGGLE_DOMAINS = ['light', 'switch', 'fan', 'input_boolean', 'automation', 'siren', 'humidifier'];
 const DOMAIN_ICON = {
   light: ['mdi:lightbulb', '💡'], switch: ['mdi:toggle-switch-variant', '⏻'], climate: ['mdi:air-conditioner', '❄️'],
