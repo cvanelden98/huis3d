@@ -7,7 +7,7 @@ import { P, pointInPoly, polyCentroid, bbox, floorGeometry, wallGeometry, wallMa
 import { proceduralTexture } from './textures.js';
 import { WeatherFX, CONDITIONS } from './weather.js';
 
-const VERSION = '0.1.1';
+const VERSION = '0.1.2';
 const TOGGLE_DOMAINS = ['light', 'switch', 'fan', 'input_boolean', 'automation', 'siren', 'humidifier'];
 const DOMAIN_ICON = {
   light: ['mdi:lightbulb', '💡'], switch: ['mdi:toggle-switch-variant', '⏻'], climate: ['mdi:air-conditioner', '❄️'],
@@ -110,9 +110,8 @@ class Huis3DCard extends HTMLElement {
     let text = await r.text();
     // Bestanden die via een notify-bestand worden weggeschreven bevatten een kopregel en
     // eerdere versies: gebruik alleen het deel na de laatste startmarkering.
-    const marker = '#huis3d-begin';
-    const i = text.lastIndexOf(marker);
-    if (i >= 0) text = text.slice(i + marker.length);
+    const markers = [...text.matchAll(/^#huis3d-begin[ \t]*$/gm)];
+    if (markers.length) { const m = markers[markers.length - 1]; text = text.slice(m.index + m[0].length); }
     return yaml.load(text);
   }
 

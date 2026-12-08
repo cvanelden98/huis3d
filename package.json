@@ -1,6 +1,6 @@
 {
   "name": "huis3d",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "3D-woningkaart voor Home Assistant",
   "scripts": {
     "build": "node build.mjs",
