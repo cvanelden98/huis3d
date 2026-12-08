@@ -1,0 +1,6 @@
+Zet hier je eigen texturen neer (jpg of png), bijvoorbeeld eiken.jpg.
+Gebruik ze in huis.yaml onder 'materialen', bijvoorbeeld:
+  parket: { textuur: eiken.jpg, schaal: 1.5 }
+'schaal' = hoeveel meter één herhaling van de afbeelding beslaat.
+Zonder eigen bestand gebruikt Huis3D ingebouwde texturen
+(baksteen, dakpannen, parket, tegelvloer, tegels, beton, planken, stuc).

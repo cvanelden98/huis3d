@@ -1,0 +1,90 @@
+# Huis3D – eenvoudig voorbeeldmodel (vrijstaand huisje, 2 verdiepingen).
+# Kopieer naar /config/www/huis3d/huis.yaml en pas aan naar je eigen woning.
+#   x = van links naar rechts, y = van voorgevel naar achteren, z = hoogte boven de vloer
+instellingen:
+  noord: 0
+  weer: weather.home
+  zon: sun.sun
+  texturen: /local/huis3d/textures/
+  wand_laag: 0.5
+  start: begane_grond
+
+materialen:
+  gevel:      { textuur: baksteen }
+  stuc:       { kleur: "#f1ede6" }
+  woonkamer:  { kleur: "#ece4d6" }
+  slaapkamer: { kleur: "#dfe6e2" }
+  parket:     { textuur: parket }
+  tegelvloer: { textuur: tegelvloer }
+  bestrating: { textuur: tegels }
+  dakpannen:  { textuur: dakpannen }
+  hout:       { textuur: planken, kleur: "#c79e72" }
+  kozijn:     { kleur: "#f4f4f0" }
+  voordeur:   { kleur: "#2f3b33" }
+  grond:      { kleur: "#5b4838" }
+  buren:      { kleur: "#bdbdbd" }
+
+verdiepingen:
+  - id: begane_grond
+    naam: Begane grond
+    niveau: 0
+    vloer: 0
+    plafond: 2.6
+    ruimtes:
+      - { id: woonkamer, naam: Woonkamer, area: woonkamer, vloer: parket, wand: woonkamer,
+          punten: [[0.25,0.25],[5.75,0.25],[5.75,5.0],[0.25,5.0]] }
+      - { id: keuken, naam: Keuken, area: keuken, vloer: tegelvloer, wand: stuc,
+          punten: [[0.25,5.1],[5.75,5.1],[5.75,8.75],[0.25,8.75]] }
+    wanden:
+      - { van: [0.125,0], naar: [0.125,9], dikte: 0.25, hoogte: 2.9 }
+      - { van: [5.875,0], naar: [5.875,9], dikte: 0.25, hoogte: 2.9,
+          openingen: [ { op: 1.5, breedte: 1.6, borst: 0.6, hoogte: 1.6 } ] }
+      - { van: [0,0.125], naar: [6,0.125], dikte: 0.25, hoogte: 2.9,
+          openingen: [ { op: 0.6, breedte: 0.9, hoogte: 2.2, type: deur },
+                       { op: 2.6, breedte: 2.4, borst: 0.5, hoogte: 1.8 } ] }
+      - { van: [0,8.875], naar: [6,8.875], dikte: 0.25, hoogte: 2.9,
+          openingen: [ { op: 2.0, breedte: 2.0, hoogte: 2.2, type: glasdeur } ] }
+      - { van: [0.25,5.05], naar: [5.75,5.05], dikte: 0.1, hoogte: 2.6,
+          openingen: [ { op: 3.5, breedte: 0.9, hoogte: 2.1 } ] }
+    objecten:
+      - { type: trap, van: [0.25,1.5], tot: [1.15,4.9], richting: +y, hoogte: 2.9, materiaal: hout }
+      - { type: blok, naam: Aanrecht, van: [5.1,5.6], tot: [5.75,8.2], hoogte: 0.9, materiaal: "#2a2a2d" }
+
+  - id: 1e_verdieping
+    naam: 1e verdieping
+    niveau: 1
+    vloer: 2.9
+    plafond: 2.5
+    ruimtes:
+      - { id: slaapkamer, naam: Slaapkamer, area: slaapkamer, vloer: parket, wand: slaapkamer,
+          punten: [[0.25,0.25],[5.75,0.25],[5.75,8.75],[0.25,8.75]],
+          gaten: [ [[0.27,1.5],[1.15,1.5],[1.15,4.9],[0.27,4.9]] ] }
+    wanden:
+      - { van: [0.125,0], naar: [0.125,9], dikte: 0.25, hoogte: 2.6 }
+      - { van: [5.875,0], naar: [5.875,9], dikte: 0.25, hoogte: 2.6 }
+      - { van: [0,0.125], naar: [6,0.125], dikte: 0.25,
+          profiel: [[0,0],[6,0],[6,2.6],[3,5.0],[0,2.6]],
+          openingen: [ { op: 2.2, breedte: 1.6, borst: 0.9, hoogte: 1.3 } ] }
+      - { van: [0,8.875], naar: [6,8.875], dikte: 0.25,
+          profiel: [[0,0],[6,0],[6,2.6],[3,5.0],[0,2.6]] }
+    objecten:
+      - { type: blok, naam: Bed, van: [3.2,5.5], tot: [5.0,7.6], hoogte: 0.5, materiaal: "#e9e5dc" }
+
+daken:
+  - { boven: 1e_verdieping, type: vlak, dikte: 0.2, materiaal: dakpannen,
+      punten: [[-0.3,-0.3,5.35],[-0.3,9.3,5.35],[3.0,9.3,8.0],[3.0,-0.3,8.0]] }
+  - { boven: 1e_verdieping, type: vlak, dikte: 0.2, materiaal: dakpannen,
+      punten: [[6.3,-0.3,5.35],[6.3,9.3,5.35],[3.0,9.3,8.0],[3.0,-0.3,8.0]] }
+
+perceel:
+  materiaal: bestrating
+  rand: grond
+  grens: [[-2,-5],[8,-5],[8,16],[-2,16]]
+
+buren: []
+
+entiteiten:
+  - { entity: light.woonkamer, verdieping: begane_grond, pos: [3.0, 2.5, 2.45], armatuur: hang }
+  - { entity: light.keuken, verdieping: begane_grond, pos: [3.0, 7.0, 2.55], armatuur: plafond }
+  - { entity: light.slaapkamer, verdieping: 1e_verdieping, pos: [3.5, 4.0, 2.4], armatuur: plafond }
+  - { entity: sensor.woonkamer_temperatuur, verdieping: begane_grond, pos: [0.4, 3.0, 1.5], toon: waarde }

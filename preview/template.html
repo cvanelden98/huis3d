@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Huis3D – proefversie</title>
+<style>
+ body{margin:0;background:#111318;color:#ddd;font:13px system-ui,sans-serif}
+ .demo{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:8px 12px;background:#1b1e25}
+ .demo select,.demo input,.demo button{background:#2a2e38;color:#eee;border:1px solid #3a3f4b;border-radius:6px;padding:4px 8px}
+ huis3d-card{display:block}
+ #log{opacity:.7}
+</style></head><body>
+<div class="demo">
+ <b>Proefversie</b> (nep-data, geen koppeling met Home Assistant)
+ <label>Weer <select id="w"></select></label>
+ <label>Tijd <input id="t" type="range" min="0" max="24" step="0.25" value="13"> <span id="tl"></span></label>
+ <button id="all">Alle lampen aan/uit</button>
+ <span id="log"></span>
+</div>
+<huis3d-card id="card"></huis3d-card>
+<script type="module">
+/*__CARD__*/
+</script>
+<script type="module">
+const YAML = __YAML__;
+const card = document.getElementById('card');
+const S = {};
+const set = (id, state, attributes = {}) => { S[id] = { entity_id: id, state, attributes: { friendly_name: id, ...attributes }, last_updated: new Date().toISOString() }; };
+const ENTS = __ENTS__;
+for (const e of ENTS) {
+  const d = e.split('.')[0], n = e.split('.')[1].replace(/_/g, ' ');
+  if (d === 'light') set(e, Math.random() < 0.6 ? 'on' : 'off', { friendly_name: n, brightness: 160, color_temp_kelvin: 2700 });
+  else if (d === 'sensor') set(e, '19.5', { friendly_name: n, unit_of_measurement: '°C', device_class: 'temperature' });
+  else if (d === 'climate') set(e, 'heat', { friendly_name: n, current_temperature: 19.5, temperature: 20 });
+  else if (d === 'binary_sensor') set(e, 'off', { friendly_name: n, device_class: 'door' });
+  else if (d === 'media_player') set(e, 'idle', { friendly_name: n });
+  else set(e, 'off', { friendly_name: n });
+}
+set('weather.home', 'rainy', { friendly_name: 'Weer', temperature: 8, cloud_coverage: 90, wind_speed: 18, wind_bearing: 240, wind_speed_unit: 'km/h' });
+set('sun.sun', 'above_horizon', { elevation: 12, azimuth: 190 });
+const WEER = __WEER__;
+if (WEER !== 'weather.home') S[WEER] = { ...S['weather.home'], entity_id: WEER };
+const areas = {};
+const entities = {};
+const log = (t) => { document.getElementById('log').textContent = t; };
+function push() {
+  card.hass = {
+    states: { ...S }, areas: Object.fromEntries(Object.entries(areas).map(([k, v]) => [k, { area_id: k, name: v }])),
+    entities: Object.fromEntries(Object.entries(entities).map(([k, v]) => [k, { entity_id: k, area_id: v }])), devices: {},
+    callService(domain, service, data) {
+      const ids = [].concat(data.entity_id);
+      for (const id of ids) {
+        const s = S[id]; if (!s) continue;
+        const on = service === 'turn_on' || (service === 'toggle' && s.state !== 'on');
+        set(id, on ? 'on' : 'off', { ...s.attributes, ...(on && id.startsWith('light.') && !s.attributes.brightness ? { brightness: 220, color_temp_kelvin: 2700 } : {}) });
+      }
+      log(`${domain}.${service} → ${ids.join(', ')}`);
+      push();
+    },
+  };
+}
+card.addEventListener('hass-more-info', (e) => log('pop-up (lang vasthouden) voor ' + e.detail.entityId));
+card.setConfig({ model: YAML, hoogte: 'calc(100vh - 46px)' });
+push();
+const sel = document.getElementById('w');
+for (const c of ['sunny', 'partlycloudy', 'cloudy', 'rainy', 'pouring', 'snowy', 'fog', 'lightning-rainy', 'hail', 'clear-night']) sel.add(new Option(c, c));
+sel.value = 'rainy';
+const tIn = document.getElementById('t');
+function sun() {
+  const h = +tIn.value; document.getElementById('tl').textContent = `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+  const elev = 38 * Math.sin(Math.PI * (h - 6.5) / 13) - 4; const azi = 180 + (h - 13.3) * 15;
+  set('sun.sun', elev > 0 ? 'above_horizon' : 'below_horizon', { elevation: elev, azimuth: azi });
+  const w = S[WEER];
+  set(WEER, sel.value, { ...w.attributes, cloud_coverage: { sunny: 5, 'clear-night': 0, partlycloudy: 45 }[sel.value] ?? 90 });
+  push();
+}
+tIn.oninput = sun; sel.onchange = sun;
+document.getElementById('all').onclick = () => {
+  const anyOn = Object.values(S).some(s => s.entity_id.startsWith('light.') && s.state === 'on');
+  card.hass.callService('light', anyOn ? 'turn_off' : 'turn_on', { entity_id: Object.keys(S).filter(k => k.startsWith('light.')) });
+};
+window.__set = (w, h) => { sel.value = w; tIn.value = h; sun(); };
+sun();
+</script></body></html>
