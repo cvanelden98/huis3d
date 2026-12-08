@@ -6,8 +6,9 @@ import * as yaml from 'js-yaml';
 import { P, pointInPoly, polyCentroid, bbox, floorGeometry, wallGeometry, wallMatrix, slabGeometry, kelvinToColor } from './geometry.js';
 import { proceduralTexture } from './textures.js';
 import { WeatherFX, CONDITIONS } from './weather.js';
+import { Editor, EDITOR_CSS } from './editor.js';
 
-const VERSION = '0.1.2';
+const VERSION = '0.2.0';
 const TOGGLE_DOMAINS = ['light', 'switch', 'fan', 'input_boolean', 'automation', 'siren', 'humidifier'];
 const DOMAIN_ICON = {
   light: ['mdi:lightbulb', '💡'], switch: ['mdi:toggle-switch-variant', '⏻'], climate: ['mdi:air-conditioner', '❄️'],
@@ -52,14 +53,12 @@ ha-card, .card { position:relative; overflow:hidden; border-radius:var(--ha-card
 .popup .acts { display:flex; gap:8px; margin:0 4px 12px; }
 .popup .acts button { border:0; border-radius:9px; padding:8px 12px; cursor:pointer; background:rgba(127,127,127,.2); color:inherit; font:500 12px system-ui; }
 .popup .empty { opacity:.6; padding:8px 4px; font-size:13px; }
-.edit { position:absolute; left:10px; bottom:10px; z-index:4; background:rgba(20,22,28,.8); color:#fff; border-radius:10px; padding:8px 12px; font:12px/1.4 ui-monospace,monospace; }
-.edit button { margin-left:8px; border:0; border-radius:6px; padding:3px 8px; cursor:pointer; }
 .err { color:#fff; padding:20px; font-family:system-ui; }
-`;
+` + EDITOR_CSS;
 
 class Huis3DCard extends HTMLElement {
   setConfig(config) {
-    this._config = { config: '/local/huis3d/huis.yaml', hoogte: '75vh', ...config };
+    this._config = { config: '/local/huis3d/huis.yaml', hoogte: '75vh', opslaan: 'notify.huis3d_model', ...config };
     if (this._built) return;
   }
 
@@ -178,8 +177,27 @@ class Huis3DCard extends HTMLElement {
     const scene = this._scene = new THREE.Scene();
     const camera = this._camera = new THREE.PerspectiveCamera(38, 1, 0.1, 500);
 
+    this._buildModel();
+    const pb = this._plotBox;
+    const st = M.instellingen || {};
+    this._weather = new WeatherFX(scene, { north: st.noord || 0, plot: this._plot, plotBox: pb, footprint: this._footprint, center: this._center });
+    this._weather.setSurfaces([this._plotMats[0], this._mat('dakpannen'), this._mat('bitumen')]);
+    this._buildControls();
+  }
+
+  // Alles wat uit het model volgt; kan na een wijziging opnieuw worden opgebouwd.
+  _buildModel() {
+    const M = this._model;
+    this._mats = {};
+    this._plotGhost = null;
+    const root = this._root = new THREE.Group();
+    this._scene.add(root);
+    const scene = root;
+
     // verdiepingen
     this._floors = [...M.verdiepingen].sort((a, b) => a.niveau - b.niveau);
+    this._windows = [];
+    this._editPick = [];
     this._walls = [];
     this._pick = [];
     this._rooms = [];
@@ -224,7 +242,7 @@ class Huis3DCard extends HTMLElement {
       scene.add(m); this._neighbours.push(m);
     }
 
-    // middelpunt & weer
+    // middelpunt
     const pb = bbox(pc.grens);
     this._plotBox = pb;
     this._center = P((pb.x0 + pb.x1) / 2, (pb.y0 + pb.y1) / 2, 0);
@@ -235,14 +253,33 @@ class Huis3DCard extends HTMLElement {
       const pts = d.punten ? d.punten.map(p => [p[0], p[1]]) : [d.van, d.tot];
       const b = bbox(pts); foot.push([b.x0 - 0.1, b.y0 - 0.1, b.x1 + 0.1, b.y1 + 0.1]);
     }
-    const st = M.instellingen || {};
-    this._weather = new WeatherFX(scene, { north: st.noord || 0, plot: pc.grens, plotBox: pb, footprint: foot, center: this._center });
-    this._weather.setSurfaces([this._plotMats[0], this._mat('dakpannen'), this._mat('bitumen')]);
+    this._footprint = foot;
 
     // entiteiten
     this._ents = [];
     for (const e of M.entiteiten || []) this._buildEntity(e);
+  }
 
+  _rebuild() {
+    // oude objecten opruimen
+    this._root.traverse(o => {
+      if (o.isCSS2DObject) o.element.remove();
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) [].concat(o.material).forEach(m => { if (m.map && m.map !== this._mats?.[m.name]?.map) m.map.dispose?.(); m.dispose(); });
+    });
+    for (const m of Object.values(this._mats)) { m.map?.dispose(); m.dispose(); }
+    this._scene.remove(this._root);
+    this._buildModel();
+    const st = this._model.instellingen || {};
+    Object.assign(this._weather, { plot: this._plot, footprint: this._footprint, north: (st.noord || 0) * Math.PI / 180 });
+    this._weather.setSurfaces([this._plotMats[0], this._mat('dakpannen'), this._mat('bitumen')]);
+    this._wkey = null;
+    this._updateStates(true);
+    this._applyVisibility();
+  }
+
+  _buildControls() {
+    const W = this._wrap, camera = this._camera, renderer = this._renderer;
     // camera & besturing
     const controls = this._controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true; controls.dampingFactor = 0.08;
@@ -256,7 +293,7 @@ class Huis3DCard extends HTMLElement {
 
     this._mode = 'sims';
     this._showNames = false;
-    this._editMode = false;
+    this._editor = new Editor(this);
     this._buildUI();
     this._setupPointer();
 
@@ -279,6 +316,7 @@ class Huis3DCard extends HTMLElement {
       m.receiveShadow = true;
       const room = { ...r, floor: f.id };
       m.userData.kamer = room;
+      m.userData.roomDef = r; m.userData.floorDef = f;
       g.add(m); this._pick.push(m);
       const c = polyCentroid(r.punten);
       const el = document.createElement('div'); el.className = 'roomlbl'; el.textContent = r.naam;
@@ -296,8 +334,8 @@ class Huis3DCard extends HTMLElement {
       if (o.type === 'trap') this._buildStairs(f, g, o);
       else if (o.type === 'blok') {
         const m = this._block(o, z + (o.z || 0));
-        m.userData.object = o;
-        g.add(m);
+        m.userData.objDef = o; m.userData.floorDef = f;
+        g.add(m); this._editPick.push(m);
       }
     }
   }
@@ -329,12 +367,15 @@ class Huis3DCard extends HTMLElement {
         ? { van: [x0, a0], tot: [x1, a1], hoogte: h } : { van: [a0, y0], tot: [a1, y1], hoogte: h };
       const m = this._block({ ...box, materiaal: o.materiaal || 'hout' }, f.vloer);
       m.material = mat;
-      g.add(m);
+      m.userData.objDef = o; m.userData.floorDef = f;
+      g.add(m); this._editPick.push(m);
     }
   }
 
-  _registerWall(f, meshes, mats, plane, n2, mid2, top) {
-    this._walls.push({ floor: f, meshes, mats, plane, n2, mid2, top, cur: top + 0.05, floorZ: f.vloer });
+  _registerWall(f, meshes, mats, plane, n2, mid2, top, def) {
+    const w = { floor: f, meshes, mats, plane, n2, mid2, top, cur: top + 0.05, floorZ: f.vloer, def };
+    this._walls.push(w);
+    for (const m of meshes) m.traverse(o => { if (o.isMesh) { o.userData.wallDef = def; o.userData.wall = w; o.userData.floorDef = f; this._editPick.push(o); } });
   }
 
   _buildWall(f, g, w) {
@@ -369,7 +410,6 @@ class Huis3DCard extends HTMLElement {
       grp.applyMatrix4(mtx); g.add(grp);
       parts.forEach(p => { p.castShadow = true; });
       meshes.push(grp); mats.push(glass, frameMat);
-      this._windows = this._windows || [];
       this._windows.push({ mat: glass, rooms: [roomL, roomR].filter(Boolean).map(r => r.id), floor: f.id });
     } else {
       const geo = wallGeometry(len, H, w.profiel, ops, T);
@@ -399,7 +439,6 @@ class Huis3DCard extends HTMLElement {
           st.position.set(o.op + o.breedte / 2, o.borst + o.hoogte / 2, 0); grp.add(st);
         }
         grp.add(frame, gl); mats.push(fm, glass);
-        this._windows = this._windows || [];
         this._windows.push({ mat: glass, rooms: [roomL, roomR].filter(Boolean).map(r => r.id), floor: f.id });
       } else if (o.type === 'deur' && exterior) {
         const dm = this._cutMat(o.materiaal || 'voordeur', plane);
@@ -410,7 +449,7 @@ class Huis3DCard extends HTMLElement {
       }
       if (grp.children.length) { grp.applyMatrix4(mtx); g.add(grp); meshes.push(grp); }
     }
-    this._registerWall(f, meshes, mats, plane, n2, mid, f.vloer + H);
+    this._registerWall(f, meshes, mats, plane, n2, mid, f.vloer + H, w);
   }
 
   _glassMat(plane) {
@@ -429,7 +468,7 @@ class Huis3DCard extends HTMLElement {
     g.add(mesh);
     const n2 = [n.x, -n.z]; const l = Math.hypot(...n2) || 1;
     const c = w.punten.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]);
-    this._registerWall(f, [mesh], ms, plane, [n2[0] / l, n2[1] / l], c, f.vloer + Math.max(...w.punten.map(p => p[2])));
+    this._registerWall(f, [mesh], ms, plane, [n2[0] / l, n2[1] / l], c, f.vloer + Math.max(...w.punten.map(p => p[2])), w);
   }
 
   _buildRoof(d) {
@@ -452,7 +491,7 @@ class Huis3DCard extends HTMLElement {
     const domain = e.entity.split('.')[0];
     const ent = { cfg: e, id: e.entity, domain, floor: e.verdieping || 'buiten', pos: P(x, y, z0 + z) };
     ent.room = f ? this._roomAt(f, x, y) : null;
-    const group = f ? this._floorGroups[f.id] : this._scene;
+    const group = f ? this._floorGroups[f.id] : this._root;
 
     if (domain === 'light' && e.licht !== false) {
       const kind = e.armatuur || 'plafond';
@@ -475,7 +514,7 @@ class Huis3DCard extends HTMLElement {
     obj.position.copy(ent.pos).add(new THREE.Vector3(0, domain === 'light' ? 0.25 : 0, 0));
     group.add(obj);
     ent.label = obj;
-    this._bindPress(el, () => this._tap(ent), () => this._moreInfo(ent.id));
+    this._bindPress(el, () => this._tap(ent), () => this._moreInfo(ent.id), ent);
     this._ents.push(ent);
   }
 
@@ -610,10 +649,11 @@ class Huis3DCard extends HTMLElement {
   }
 
   // ───────────────────────────── interactie ─────────────────────────────
-  _bindPress(el, onTap, onHold) {
+  _bindPress(el, onTap, onHold, ent) {
     let timer = null, held = false, sx = 0, sy = 0;
     el.addEventListener('pointerdown', (ev) => {
       ev.stopPropagation(); ev.preventDefault();
+      if (ent && this._editor?.active) { this._editor.chipDown(ent, ev); return; }
       held = false; sx = ev.clientX; sy = ev.clientY;
       el.classList.add('press');
       timer = setTimeout(() => { held = true; el.classList.remove('press'); onHold(); }, 500);
@@ -655,9 +695,15 @@ class Huis3DCard extends HTMLElement {
       const hits = ray.intersectObjects(this._pick.filter(vis), false);
       return hits[0];
     };
+    this._pickRay = (ev) => {
+      const r = dom.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), this._camera);
+      return ray;
+    };
     dom.addEventListener('pointerdown', (ev) => {
       down = { x: ev.clientX, y: ev.clientY, t: performance.now(), held: false };
       clearTimeout(holdTimer);
+      if (this._editor?.active) return;
       holdTimer = setTimeout(() => {
         if (!down) return; down.held = true;
         const hit = pick(down);
@@ -667,34 +713,18 @@ class Huis3DCard extends HTMLElement {
     });
     dom.addEventListener('pointermove', (ev) => {
       if (down && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > 6) { clearTimeout(holdTimer); down.moved = true; }
+      if (this._editor?.active) this._editor.hover(ev);
     });
     dom.addEventListener('pointerup', (ev) => {
       clearTimeout(holdTimer);
       if (!down || down.moved || down.held) { down = null; return; }
+      if (this._editor?.active) { down = null; this._editor.tap(ev); return; }
       const hit = pick(ev); down = null;
       if (!hit) return;
       const u = hit.object.userData;
-      if (this._editMode) { this._showCoord(hit); return; }
       if (u.entity) this._tap(u.entity);
       else if (u.kamer) this._openRoom(u.kamer);
     });
-  }
-
-  _showCoord(hit) {
-    const p = hit.point;
-    const room = hit.object.userData.kamer;
-    const f = this._floors.find(x => x.id === room?.floor);
-    const z = f ? p.y - f.vloer : p.y;
-    const txt = `[${p.x.toFixed(2)}, ${(-p.z).toFixed(2)}, ${Math.max(0, z).toFixed(2)}]`;
-    this._editBox.style.display = '';
-    this._editBox.innerHTML = `${f ? f.naam + ' · ' : ''}${room?.naam || ''}<br>pos: <b>${txt}</b><button>kopieer</button>`;
-    this._editBox.querySelector('button').onclick = () => navigator.clipboard?.writeText(txt);
-    if (!this._editMarker) {
-      this._editMarker = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff3366 }));
-      this._scene.add(this._editMarker);
-    }
-    this._editMarker.visible = true;
-    this._editMarker.position.copy(p);
   }
 
   // ───────────────────────────── kamer-popup ─────────────────────────────
@@ -784,20 +814,13 @@ class Huis3DCard extends HTMLElement {
       this._wallBtn.classList.toggle('on', this._mode !== 'sims');
     });
     tb('mdi:label-outline', 'Aa', 'Ruimtenamen', (b) => { this._showNames = !this._showNames; b.classList.toggle('on', this._showNames); this._applyVisibility(); });
-    tb('mdi:pencil-ruler', '✎', 'Bewerkmodus: tik op de vloer voor coördinaten', (b) => {
-      this._editMode = !this._editMode; b.classList.toggle('on', this._editMode);
-      this._editBox.style.display = this._editMode ? '' : 'none';
-      this._editBox.textContent = 'Bewerkmodus: tik op een vloer of de tuin.';
-      if (this._editMarker) this._editMarker.visible = this._editMode && this._editMarker.visible;
-    });
+    this._editBtn = tb('mdi:pencil', '✎', 'Huis bewerken', () => this._editor.toggle());
     tb('mdi:crosshairs-gps', '⌖', 'Camera resetten', () => this._setView(this._view, true));
     bar.append(floors, tools);
     W.append(bar);
     this._hud = document.createElement('div'); this._hud.className = 'hud';
     this._hud.onclick = () => this._moreInfo(this._model.instellingen?.weer || 'weather.home');
     W.append(this._hud);
-    this._editBox = document.createElement('div'); this._editBox.className = 'edit'; this._editBox.style.display = 'none';
-    W.append(this._editBox);
   }
 
   _setView(id, resetCam) {

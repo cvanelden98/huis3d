@@ -40,6 +40,7 @@ Maak een dashboard met weergavetype **Paneel (1 kaart)** en voeg toe:
 type: custom:huis3d-card
 config: /local/huis3d/huis.yaml
 hoogte: calc(100vh - 56px)
+opslaan: notify.huis3d_model   # optioneel
 ```
 
 ## Bediening
@@ -53,7 +54,26 @@ hoogte: calc(100vh - 56px)
 | Tik op vloer | Pop-up van de ruimte (alle entiteiten van de area) |
 | ▥ | Wanden: Sims / hoog / laag |
 | Aa | Namen van ruimtes |
-| ✎ | Bewerkmodus: tik op de vloer voor `[x, y, z]` |
+| ✎ | Bewerkmodus (zie hieronder) |
+
+## Bewerken zonder code
+Druk op **✎**. Er opent een paneel rechts:
+
+- **Selectie** – tik op een apparaat, wand, vloer, trap of meubel en pas het aan.
+  Apparaten sleep je naar een andere plek. Bij een wand voeg je met
+  *+ Raam hier* / *+ Deur hier* een opening toe op de plek waar je tikte.
+  Bij een ruimte kies je naam, HA-ruimte, vloer- en wandkleur.
+- **Toevoegen** – plaats een entiteit uit Home Assistant (zoeken of uit de lijst
+  'nog niet geplaatst'), teken een wand (2 tikken), een ruimte (hoekpunten) of een meubel.
+- **Materialen** – kleur, textuur en schaal per materiaal.
+- **Instellingen** – noordrichting, hoogte lage wanden, weer-entiteit, startweergave.
+
+**Opslaan** schrijft het model terug naar Home Assistant via een
+[File](https://www.home-assistant.io/integrations/file/)-melding
+(standaard `notify.huis3d_model`, wijzig met `opslaan:` in de kaart). Maak die aan via
+*Instellingen → Integraties → File → Melding* met bestand `/config/www/huis3d.yaml`
+en zet in de kaart `config: /local/huis3d.yaml`.
+Met **⬇ YAML** download je het model als bestand.
 
 ## Modelformaat (kort)
 Coördinaten in meters zoals op de plattegrond: `x` links→rechts, `y` voorgevel→achter,
