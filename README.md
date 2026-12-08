@@ -29,6 +29,10 @@ lampen geven echt licht en het actuele weer is zichtbaar.
 Zet je model in `/config/www/huis3d/huis.yaml` (begin met `examples/voorbeeld.yaml`)
 en eigen texturen in `/config/www/huis3d/textures/`.
 
+Staat er meer in het bestand dan alleen het model (bijv. omdat het via een
+notify-bestand is weggeschreven)? Begin het model dan met een regel `#huis3d-begin`:
+de kaart leest alleen wat na de laatste markering staat.
+
 ### Kaart
 Maak een dashboard met weergavetype **Paneel (1 kaart)** en voeg toe:
 

@@ -107,7 +107,13 @@ class Huis3DCard extends HTMLElement {
     const url = this._config.config + (this._config.config.includes('?') ? '&' : '?') + 't=' + Date.now();
     const r = await fetch(url, { cache: 'no-store' });
     if (!r.ok) throw new Error(`${this._config.config}: HTTP ${r.status}`);
-    return yaml.load(await r.text());
+    let text = await r.text();
+    // Bestanden die via een notify-bestand worden weggeschreven bevatten een kopregel en
+    // eerdere versies: gebruik alleen het deel na de laatste startmarkering.
+    const marker = '#huis3d-begin';
+    const i = text.lastIndexOf(marker);
+    if (i >= 0) text = text.slice(i + marker.length);
+    return yaml.load(text);
   }
 
   // ───────────────────────────── materialen ─────────────────────────────
